@@ -2,6 +2,7 @@
 
 import { createContext, ReactNode, useContext, useEffect, useState } from "react";
 import { useTheme } from "next-themes";
+import { usePathname } from "next/navigation";
 import { Loader2, ShieldOff } from "lucide-react";
 import { postcosecha, PerfilSesion } from "@/services/postcosecha";
 import { ApiError, LOGIN_ORIGIN, LOGIN_URL, establecerToken, navegarEnShell } from "@/services/api";
@@ -32,6 +33,12 @@ export function useSesion() {
  *  módulo → shell   { type: "guanabana:navegar", ruta }    ir a otra pantalla
  */
 export function SesionShell({ children }: { children: ReactNode }) {
+  // Sprint 5: la página que abre el QR de la etiqueta es pública (sin sesión ni shell).
+  const publica = usePathname()?.startsWith("/trazabilidad/") ?? false;
+  return publica ? <>{children}</> : <SesionEmbebida>{children}</SesionEmbebida>;
+}
+
+function SesionEmbebida({ children }: { children: ReactNode }) {
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { setTheme } = useTheme();

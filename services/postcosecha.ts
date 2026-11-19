@@ -1,4 +1,4 @@
-import { apiFetch } from "./api";
+import { API_URL, ApiError, apiDescargar, apiFetch } from "./api";
 
 /** Usuario de la sesión, con sus permisos (GET /auth/me de la API Gateway). */
 export interface PerfilSesion {
@@ -367,6 +367,86 @@ const consulta = (filtros: Record<string, string | number | boolean | undefined>
 };
 
 /** API del módulo de postcosecha (API Gateway → microservicio de recepción). */
+// ------------------------------------------------ Sprint 5: reportes y trazabilidad pública
+
+export type TipoReporte = "produccion" | "cosecha_lote" | "perdidas" | "almacenamiento" | "procesamiento" | "ventas" | "trazabilidad";
+
+export interface ColumnaReporte {
+  clave: string;
+  titulo: string;
+  tipo: "texto" | "numero" | "kg" | "usd" | "pct" | "fecha";
+}
+
+export interface Reporte {
+  tipo: TipoReporte;
+  titulo: string;
+  desde: string;
+  hasta: string;
+  generado_at: string;
+  columnas: ColumnaReporte[];
+  filas: Record<string, string | number | null>[];
+  totales: Record<string, string | number | null> | null;
+  resumen: { titulo: string; valor: string }[];
+}
+
+/** Lo que ve cualquier persona al escanear el QR de la etiqueta (sin sesión). */
+export interface TrazabilidadPublica {
+  codigo: string;
+  producto: string;
+  presentacion: string | null;
+  peso_neto_kg: number | null;
+  descripcion: string | null;
+  fecha_elaboracion: string;
+  rendimiento: number | null;
+  cosecha_desde: string | null;
+  cosecha_hasta: string | null;
+  origen: {
+    lote: string;
+    nombre_lote: string;
+    planta: string | null;
+    fecha_cosecha: string | null;
+    fecha_recepcion: string;
+    tamano: Tamano;
+    calidad: Calidad;
+    kg: number;
+  }[];
+  /** Cuidado de cada planta de origen en los 12 meses previos a la cosecha (gestión agronómica y sanidad). */
+  manejo: ManejoPlanta[];
+}
+
+export interface CasoSanidad {
+  tipo: string;
+  nombre: string;
+  nombre_cientifico: string | null;
+  severidad: string | null;
+  fecha_deteccion: string;
+  validado: boolean;
+  tratamientos: { fecha: string; producto: string; dosis: string | null }[];
+  seguimientos: { fecha: string; resultado: string | null; severidad: string | null }[];
+}
+
+export interface ManejoPlanta {
+  lote: string;
+  planta: string | null;
+  fecha_cosecha: string | null;
+  desde: string | null;
+  sanidad: CasoSanidad[];
+  labores: { labor: string; fecha: string; detalle: string[] }[];
+}
+
+/** Consulta pública: no lleva token (la página se abre desde el celular de cualquier persona). */
+export async function trazabilidadPublica(codigo: string): Promise<TrazabilidadPublica> {
+  let r: Response;
+  try {
+    r = await fetch(`${API_URL}/publico/trazabilidad/${encodeURIComponent(codigo)}`);
+  } catch {
+    throw new ApiError("No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.", 0);
+  }
+  const datos = await r.json().catch(() => ({}));
+  if (!r.ok) throw new ApiError(r.status === 404 ? "No encontramos ese código. Revisa que esté bien escrito." : datos.message || "Ocurrió un error en el servidor", r.status);
+  return datos as TrazabilidadPublica;
+}
+
 export const postcosecha = {
   perfil: () => apiFetch<PerfilSesion>("/auth/me"),
   catalogos: () => apiFetch<Catalogos>("/postcosecha/catalogos"),
@@ -464,4 +544,8 @@ export const postcosecha = {
       body: JSON.stringify({ proceso_id, producto_id }),
     }),
   trazabilidad: (codigo: string) => apiFetch<Trazabilidad>(`/postcosecha/trazabilidad/${encodeURIComponent(codigo)}`),
+
+  reportes: () => apiFetch<{ tipo: TipoReporte; titulo: string }[]>("/postcosecha/reportes"),
+  reporte: (tipo: TipoReporte, desde: string, hasta: string) => apiFetch<Reporte>(`/postcosecha/reportes/${tipo}${consulta({ desde, hasta })}`),
+  reportePdf: (tipo: TipoReporte, desde: string, hasta: string) => apiDescargar(`/postcosecha/reportes/${tipo}/pdf${consulta({ desde, hasta })}`),
 };

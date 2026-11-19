@@ -36,6 +36,15 @@ const aTexto = (d: Date) => d.toISOString().slice(0, 10);
 /** Hoy en Ecuador. */
 export const hoy = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Guayaquil" });
 
+/** La misma fecha un año antes (29 de febrero → 28 de febrero), como en PostgreSQL. */
+export function haceUnAno(fecha = hoy()) {
+  const d = aFecha(fecha);
+  const mes = d.getUTCMonth();
+  d.setUTCFullYear(d.getUTCFullYear() - 1);
+  if (d.getUTCMonth() !== mes) d.setUTCDate(0);
+  return aTexto(d);
+}
+
 export function sumarDias(fecha: string, dias: number) {
   const d = aFecha(fecha);
   d.setUTCDate(d.getUTCDate() + dias);

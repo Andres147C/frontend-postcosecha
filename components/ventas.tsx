@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Ban, CheckCircle2, DollarSign, MapPin, Package, Pencil, Plus, ShoppingBag, Snowflake, Store, Trash2, TrendingUp } from "lucide-react";
 import { ESTADOS_VENTA, EstadoVenta, Producto, Venta, postcosecha } from "@/services/postcosecha";
-import { fechaCorta, hoy } from "@/lib/fechas";
+import { fechaCorta, haceUnAno, hoy } from "@/lib/fechas";
 import {
   Campo,
   Cargando,
@@ -227,7 +227,14 @@ function FormularioVenta({ venta, onCerrar, onHecho }: { venta: Venta | null; on
           : lineas.some((l) => !buscar(l.producto_id)?.precio_unitario)
             ? "Uno de los productos no tiene precio; defínelo en Inventario"
             : null;
-  const errorFecha = !fecha ? "Indica la fecha" : fecha > hoy() ? "No puede ser posterior a hoy" : null;
+  const minimo = haceUnAno();
+  const errorFecha = !fecha
+    ? "Indica la fecha"
+    : fecha > hoy()
+      ? "No puede ser posterior a hoy"
+      : fecha < minimo
+        ? "No puede ser de hace más de un año"
+        : null;
   const valido = !errorLineas && !errorFecha && lugar.trim().length >= 3;
 
   const guardar = async () => {
@@ -273,7 +280,7 @@ function FormularioVenta({ venta, onCerrar, onHecho }: { venta: Venta | null; on
         {error && <p className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm font-semibold text-destructive">{error}</p>}
         <div className="grid gap-4 sm:grid-cols-[170px_1fr]">
           <Campo etiqueta="Fecha de la venta">
-            <input type="date" value={fecha} max={hoy()} onChange={(e) => setFecha(e.target.value)} className={claseControl} />
+            <input type="date" value={fecha} min={minimo} max={hoy()} onChange={(e) => setFecha(e.target.value)} className={claseControl} />
             {errorFecha && <span className="text-[11px] font-medium text-destructive">{errorFecha}</span>}
           </Campo>
           <Campo etiqueta="Lugar o evento">
@@ -369,6 +376,12 @@ function FinalizarVenta({ venta, onCerrar, onHecho }: { venta: Venta; onCerrar: 
     ? "Las unidades vendidas deben ser enteras, de 0 hasta las que se sacaron"
     : null;
   const errorRecaudado = recaudado === "" || Number(recaudado) < 0 || !/^\d+(\.\d{1,2})?$/.test(recaudado) ? "Indica lo recaudado (hasta 2 decimales)" : null;
+  // Igual que el backend: si lo recaudado se aleja más del 20 % de lo esperado, se explica.
+  const recaudadoNum = Number(recaudado) || 0;
+  const fueraDeRango = esperado <= 0 ? recaudadoNum > 0 : Math.abs(recaudadoNum - esperado) > esperado * 0.2;
+  const errorObservacion = !errorRecaudado && fueraDeRango && observacion.trim().length < 5
+    ? "Lo recaudado difiere en más del 20 % de lo esperado: explica la diferencia (al menos 5 caracteres)"
+    : null;
   const devueltas = venta.items.reduce((s, i) => s + Math.max(0, i.unidades_sacadas - (Number(vendidas[i.producto_id]) || 0)), 0);
 
   const guardar = async () => {
@@ -399,7 +412,7 @@ function FinalizarVenta({ venta, onCerrar, onHecho }: { venta: Venta; onCerrar: 
           <button type="button" onClick={onCerrar} className={claseBotonSecundario}>
             Volver
           </button>
-          <button type="button" onClick={guardar} disabled={guardando || !!errorVendidas || !!errorRecaudado} className={claseBoton}>
+          <button type="button" onClick={guardar} disabled={guardando || !!errorVendidas || !!errorRecaudado || !!errorObservacion} className={claseBoton}>
             {guardando ? "Guardando…" : "Finalizar venta"}
           </button>
         </>
@@ -473,7 +486,7 @@ function FinalizarVenta({ venta, onCerrar, onHecho }: { venta: Venta; onCerrar: 
             {errorRecaudado && <span className="text-[11px] font-medium text-destructive">{errorRecaudado}</span>}
           </Campo>
         </div>
-        <Campo etiqueta="Observación (opcional)">
+        <Campo etiqueta={fueraDeRango ? "Observación (obligatoria)" : "Observación (opcional)"}>
           <textarea
             value={observacion}
             maxLength={500}
@@ -482,6 +495,7 @@ function FinalizarVenta({ venta, onCerrar, onHecho }: { venta: Venta; onCerrar: 
             className={`${claseControl} h-auto py-2`}
             placeholder="Ej.: se regalaron dos fundas de degustación"
           />
+          {errorObservacion && <span className="text-[11px] font-medium text-destructive">{errorObservacion}</span>}
         </Campo>
       </div>
     </Modal>

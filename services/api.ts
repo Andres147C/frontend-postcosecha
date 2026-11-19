@@ -71,3 +71,28 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 
   return data as T;
 }
+
+/** Descarga un archivo (por ejemplo, un PDF) con la sesión; devuelve el contenido y su nombre. */
+export async function apiDescargar(path: string): Promise<{ blob: Blob; nombre: string }> {
+  if (!tokenSesion) {
+    notificarSesionExpirada();
+    throw new ApiError("No hay sesión activa", 401);
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${tokenSesion}` } });
+  } catch {
+    throw new ApiError("No se pudo conectar con el servidor de postcosecha", 0);
+  }
+  if (response.status === 401) {
+    notificarSesionExpirada();
+    throw new ApiError("Tu sesión ha expirado", 401);
+  }
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    const mensaje = data.message || "No se pudo generar el archivo";
+    throw new ApiError(Array.isArray(mensaje) ? mensaje[0] : mensaje, response.status);
+  }
+  const nombre = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1] ?? "reporte.pdf";
+  return { blob: await response.blob(), nombre };
+}

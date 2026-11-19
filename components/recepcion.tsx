@@ -256,7 +256,12 @@ function FormularioRecepcion({
           : cosecha.fecha_cosecha && fecha < cosecha.fecha_cosecha
             ? "No puede ser anterior a la fecha de cosecha"
             : null,
-    peso: !peso || !(pesoNum > 0) ? "Debe ser mayor que 0" : null,
+    peso:
+      !peso || !(pesoNum > 0)
+        ? "Debe ser mayor que 0"
+        : cosecha.peso_cosechado && pesoNum > cosecha.peso_cosechado
+          ? `No puede ser mayor que lo cosechado (${kg(cosecha.peso_cosechado)})`
+          : null,
     perdidas:
       perdidas === "" || perdidasNum < 0
         ? "Debe ser 0 o más"
