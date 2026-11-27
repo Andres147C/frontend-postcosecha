@@ -86,11 +86,14 @@ export function Indicador({ titulo, valor, icono }: { titulo: string; valor: str
 export function Campo({
   etiqueta,
   ayuda,
+  error,
   children,
   className = "",
 }: {
   etiqueta: string;
   ayuda?: string;
+  /** Mensaje de validación: se muestra en rojo en lugar de la ayuda. */
+  error?: string | null;
   children: ReactNode;
   className?: string;
 }) {
@@ -98,7 +101,13 @@ export function Campo({
     <label className={`flex flex-col gap-1.5 ${className}`}>
       <span className="text-xs font-bold text-foreground">{etiqueta}</span>
       {children}
-      {ayuda && <span className="text-[11px] text-muted-foreground">{ayuda}</span>}
+      {error ? (
+        <span role="alert" className="text-[11px] font-semibold text-destructive">
+          {error}
+        </span>
+      ) : (
+        ayuda && <span className="text-[11px] text-muted-foreground">{ayuda}</span>
+      )}
     </label>
   );
 }

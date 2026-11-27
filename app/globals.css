@@ -231,20 +231,23 @@
   display: none;
 }
 @media print {
-  @page {
-    margin: 10mm;
+  /* El tamaño de página (@page) lo pone cada formato de etiqueta: ticket de 80 mm o A4. */
+  /* Se quita (no solo se oculta) el resto de la página: si siguiera ocupando
+     espacio, cada etiqueta de 50 mm arrastraría hojas en blanco detrás. */
+  body > *:not(.zona-impresion) {
+    display: none !important;
   }
-  body * {
-    visibility: hidden;
-  }
-  .zona-impresion,
-  .zona-impresion * {
-    visibility: visible;
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
   }
   .zona-impresion {
     display: block;
-    position: absolute;
-    inset: 0;
     background: #fff;
     color: #000;
   }

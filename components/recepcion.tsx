@@ -330,7 +330,7 @@ function FormularioRecepcion({
         )}
 
         <div className="grid gap-4 sm:grid-cols-3">
-          <Campo etiqueta="Fecha de recepción" ayuda={errores.fecha ?? undefined}>
+          <Campo etiqueta="Fecha de recepción" error={errores.fecha}>
             <input
               type="date"
               value={fecha}
@@ -340,7 +340,7 @@ function FormularioRecepcion({
               className={claseControl}
             />
           </Campo>
-          <Campo etiqueta="Peso recibido (kg)" ayuda={errores.peso ?? undefined}>
+          <Campo etiqueta="Peso recibido (kg)" error={errores.peso}>
             <input
               type="number"
               inputMode="decimal"
@@ -351,7 +351,7 @@ function FormularioRecepcion({
               className={claseControl}
             />
           </Campo>
-          <Campo etiqueta="Pérdidas (kg)" ayuda={errores.perdidas ?? "Fruta dañada o descartada al recibir"}>
+          <Campo etiqueta="Pérdidas (kg)" error={errores.perdidas} ayuda="Fruta dañada o descartada al recibir">
             <input
               type="number"
               inputMode="decimal"

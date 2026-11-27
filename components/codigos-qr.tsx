@@ -139,6 +139,7 @@ function DetalleLote({ lote, onCerrar, onGenerado }: { lote: LoteProducto; onCer
   const info = useCarga(() => (lote.codigo ? postcosecha.trazabilidad(lote.codigo) : Promise.resolve(null)), [lote.codigo]);
   const imagen = useImagenQr(lote.codigo);
   const nCopias = Math.max(1, Math.min(MAX_COPIAS, Math.floor(Number(copias) || 1)));
+  const [formato, setFormato] = useFormatoEtiqueta();
 
   const generar = async () => {
     setGenerando(true);
@@ -184,6 +185,19 @@ function DetalleLote({ lote, onCerrar, onGenerado }: { lote: LoteProducto; onCer
                 aria-label="Cantidad de etiquetas"
               />
             </label>
+            <select
+              value={formato}
+              onChange={(e) => setFormato(e.target.value as FormatoEtiqueta)}
+              className={`${claseControl} h-9 w-auto`}
+              aria-label="Formato de impresión"
+              title="Formato de impresión"
+            >
+              {(Object.keys(FORMATOS_ETIQUETA) as FormatoEtiqueta[]).map((f) => (
+                <option key={f} value={f}>
+                  {FORMATOS_ETIQUETA[f].nombre}
+                </option>
+              ))}
+            </select>
             <button type="button" onClick={descargar} disabled={!imagen} className={claseBotonSecundario}>
               <Download size={16} /> PNG
             </button>
@@ -226,7 +240,7 @@ function DetalleLote({ lote, onCerrar, onGenerado }: { lote: LoteProducto; onCer
           <FichaTrazabilidad t={info.datos} />
         </div>
       )}
-      {lote.codigo && info.datos && imagen && <Etiquetas t={info.datos} imagen={imagen} copias={nCopias} />}
+      {lote.codigo && info.datos && imagen && <Etiquetas t={info.datos} imagen={imagen} copias={nCopias} formato={formato} />}
     </Modal>
   );
 }
@@ -275,13 +289,161 @@ function FichaTrazabilidad({ t }: { t: Trazabilidad }) {
   );
 }
 
+/**
+ * Formatos de impresión de las etiquetas.
+ * - ticket: impresora térmica de rollo de 80 mm (Star LDT124 / POS-80C, área
+ *   imprimible de 72 mm). Una etiqueta debajo de otra, en negro puro (la
+ *   térmica no imprime grises) y con una línea de corte entre cada una.
+ * - a4: hoja A4 en una impresora normal, 3 etiquetas por fila.
+ * - etiqueta: rollo de etiquetas adhesivas de 100 × 50 mm (impresora de
+ *   etiquetas 4BARCODE 4B-2064B). Una etiqueta por hoja, así cada copia cae
+ *   en su propio adhesivo.
+ */
+export const FORMATOS_ETIQUETA = {
+  etiqueta: { nombre: "Etiqueta adhesiva 100 × 50 mm" },
+  ticket: { nombre: "Ticket 80 mm (térmica)" },
+  a4: { nombre: "Hoja A4" },
+} as const;
+
+/** Alto fijo de cada etiqueta en el ticket y cuántas caben en una hoja del rollo (máx. 297 mm). */
+const ALTO_ETIQUETA_MM = 37;
+const ETIQUETAS_POR_HOJA = 7;
+
+/**
+ * Regla @page de cada formato. En el ticket la hoja mide lo que ocupan las
+ * etiquetas (2 mm arriba y abajo + 37 mm cada una), para que la térmica no
+ * avance papel en blanco; con más de 7 sigue en otra hoja.
+ */
+function reglaPagina(formato: FormatoEtiqueta, copias: number) {
+  if (formato === "a4") return "size: A4; margin: 10mm";
+  if (formato === "etiqueta") return "size: 100mm 50mm; margin: 0";
+  const alto = 4 + Math.min(copias, ETIQUETAS_POR_HOJA) * ALTO_ETIQUETA_MM;
+  return `size: 80mm ${alto}mm; margin: 0`;
+}
+export type FormatoEtiqueta = keyof typeof FORMATOS_ETIQUETA;
+
+const CLAVE_FORMATO = "postcosecha.formatoEtiqueta";
+
+/** Formato elegido; se recuerda en este navegador (la impresora es la misma en cada equipo). */
+function useFormatoEtiqueta() {
+  const [formato, setFormato] = useState<FormatoEtiqueta>(() => {
+    try {
+      const guardado = typeof window === "undefined" ? null : window.localStorage.getItem(CLAVE_FORMATO);
+      return guardado && guardado in FORMATOS_ETIQUETA ? (guardado as FormatoEtiqueta) : "etiqueta";
+    } catch {
+      return "etiqueta";
+    }
+  });
+  const cambiar = (f: FormatoEtiqueta) => {
+    setFormato(f);
+    try {
+      window.localStorage.setItem(CLAVE_FORMATO, f);
+    } catch {
+      // Sin almacenamiento (modo privado): solo vale para esta vez.
+    }
+  };
+  return [formato, cambiar] as const;
+}
+
 /** Etiquetas para imprimir (solo se ven al imprimir; ver .zona-impresion en globals.css). */
-function Etiquetas({ t, imagen, copias }: { t: Trazabilidad; imagen: string; copias: number }) {
+function Etiquetas({ t, imagen, copias, formato }: { t: Trazabilidad; imagen: string; copias: number; formato: FormatoEtiqueta }) {
   const primera = t.origen[0];
   const lotes = [...new Set(t.origen.map((o) => o.codigo_lote))].join(", ");
   const cosechas = [...new Set(t.origen.map((o) => o.fecha_cosecha).filter(Boolean))] as string[];
+  const pagina = <style>{`@media print { @page { ${reglaPagina(formato, copias)}; } }`}</style>;
+
+  if (formato === "etiqueta") {
+    return createPortal(
+      <div className="zona-impresion">
+        {pagina}
+        {Array.from({ length: copias }, (_, i) => (
+          <div
+            key={i}
+            style={{
+              width: "100mm",
+              height: "50mm",
+              boxSizing: "border-box",
+              padding: "3mm 4mm",
+              display: "flex",
+              gap: "4mm",
+              alignItems: "center",
+              overflow: "hidden",
+              fontFamily: "Arial, Helvetica, sans-serif",
+              color: "#000",
+              breakAfter: i < copias - 1 ? "page" : "auto",
+              pageBreakAfter: i < copias - 1 ? "always" : "auto",
+            }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- data URL generada en el navegador */}
+            <img src={imagen} alt="" style={{ width: "38mm", height: "38mm", flexShrink: 0, imageRendering: "pixelated" }} />
+            <div style={{ minWidth: 0, fontSize: "8.5pt", lineHeight: 1.3 }}>
+              <div style={{ fontWeight: 800, fontSize: "11pt", lineHeight: 1.15, marginBottom: "0.5mm" }}>{t.producto}</div>
+              <div>
+                {t.presentacion}
+                {t.peso_neto_kg ? ` · ${kg(t.peso_neto_kg)}` : ""}
+              </div>
+              <div>Lote: {lotes}</div>
+              <div>Cosecha: {cosechas.map((f) => fechaCorta(f, true)).join(", ") || "—"}</div>
+              {primera && <div>{clasificacion(primera)}</div>}
+              <div>Elaborado: {fechaCorta(t.fecha_proceso, true)}</div>
+              <div style={{ fontFamily: "'Courier New', monospace", fontWeight: 700, fontSize: "10pt", letterSpacing: "0.5px" }}>{t.codigo}</div>
+              <div style={{ fontSize: "7.5pt", fontWeight: 700 }}>Escanea y conoce su origen</div>
+            </div>
+          </div>
+        ))}
+      </div>,
+      document.body,
+    );
+  }
+
+  if (formato === "ticket") {
+    return createPortal(
+      <div className="zona-impresion">
+        {pagina}
+        {/* 72 mm imprimibles dentro del rollo de 80 mm: 4 mm de margen a cada lado. */}
+        <div style={{ width: "72mm", margin: "0 auto", padding: "2mm 0", fontFamily: "Arial, Helvetica, sans-serif", color: "#000" }}>
+          {Array.from({ length: copias }, (_, i) => (
+            <div
+              key={i}
+              style={{
+                display: "flex",
+                gap: "3mm",
+                alignItems: "center",
+                boxSizing: "border-box",
+                height: `${ALTO_ETIQUETA_MM}mm`,
+                overflow: "hidden",
+                padding: "0 1mm",
+                borderBottom: i < copias - 1 ? "0.3mm dashed #000" : "none",
+                breakInside: "avoid",
+                pageBreakInside: "avoid",
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- data URL generada en el navegador */}
+              <img src={imagen} alt="" style={{ width: "27mm", height: "27mm", flexShrink: 0, imageRendering: "pixelated" }} />
+              <div style={{ minWidth: 0, fontSize: "8pt", lineHeight: 1.25 }}>
+                <div style={{ fontWeight: 800, fontSize: "10pt", lineHeight: 1.15 }}>{t.producto}</div>
+                <div>
+                  {t.presentacion}
+                  {t.peso_neto_kg ? ` · ${kg(t.peso_neto_kg)}` : ""}
+                </div>
+                <div>Lote: {lotes}</div>
+                <div>Cosecha: {cosechas.map((f) => fechaCorta(f, true)).join(", ") || "—"}</div>
+                {primera && <div>{clasificacion(primera)}</div>}
+                <div>Elaborado: {fechaCorta(t.fecha_proceso, true)}</div>
+                <div style={{ fontFamily: "'Courier New', monospace", fontWeight: 700, fontSize: "9pt", letterSpacing: "0.5px" }}>{t.codigo}</div>
+                <div style={{ fontSize: "7pt", fontWeight: 700 }}>Escanea y conoce su origen</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
   return createPortal(
     <div className="zona-impresion">
+      {pagina}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "4mm" }}>
         {Array.from({ length: copias }, (_, i) => (
           <div

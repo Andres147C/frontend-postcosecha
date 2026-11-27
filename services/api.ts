@@ -1,4 +1,28 @@
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3008").replace(/\/+$/, "");
+const API_CONFIGURADA = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3008").replace(/\/+$/, "");
+
+/**
+ * Si la API está configurada en "localhost" pero la página se abrió desde otro
+ * equipo (p. ej. un celular que escaneó el QR en http://192.168.x.x:3007), ese
+ * "localhost" sería el propio celular. En ese caso se usa el mismo host de la
+ * página, conservando protocolo y puerto de la API.
+ */
+function resolverApiUrl(): string {
+  if (typeof window === "undefined") return API_CONFIGURADA;
+  try {
+    const api = new URL(API_CONFIGURADA);
+    const locales = ["localhost", "127.0.0.1", "[::1]"];
+    const host = window.location.hostname;
+    if (locales.includes(api.hostname) && host && !locales.includes(host)) {
+      api.hostname = host;
+      return api.toString().replace(/\/+$/, "");
+    }
+  } catch {
+    // URL mal escrita en .env: se usa tal cual.
+  }
+  return API_CONFIGURADA;
+}
+
+export const API_URL = resolverApiUrl();
 export const LOGIN_URL = process.env.NEXT_PUBLIC_LOGIN_URL ?? "http://localhost:3000";
 /** Único origen al que se escuchan/envían mensajes (el shell de frontend-login). */
 export const LOGIN_ORIGIN = new URL(LOGIN_URL).origin;
