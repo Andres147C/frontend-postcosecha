@@ -65,7 +65,7 @@ export function Procesamiento() {
           <Vacio
             icono={<Sprout size={22} />}
             titulo="No hay fruta pendiente de procesar"
-            texto="Aparece aquí cuando Agropecuaria entrega la fruta de un pedido en «Pedir fruta»."
+            texto="Aparece aquí cuando confirmas en «Pedir fruta» que te llegó la fruta que entregó Agropecuaria."
           />
         ) : (
           <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -79,7 +79,7 @@ export function Procesamiento() {
                   <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-foreground">Pedido #{o.solicitud_id}</span>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {o.solicitante} · recibidos {kg(o.kg_entregados)}
+                  {o.solicitante} · recibidos {kg(o.kg_recibidos)}
                   {o.kg_procesados > 0 ? ` · procesados ${kg(o.kg_procesados)}` : ""}
                 </p>
                 {o.lotes && (

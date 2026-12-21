@@ -101,10 +101,21 @@ export const ESTADOS: Record<EstadoSolicitud, { etiqueta: string; clase: string 
 /** Estados en los que todavía falta atender algo. */
 export const POR_ATENDER: EstadoSolicitud[] = ["PENDIENTE", "APROBADA", "PARCIAL"];
 
+/** Entrega que espera que Alimentos diga si le llegó. */
+export interface EntregaPorConfirmar {
+  id: number;
+  cantidad_kg: number;
+  fecha_entrega: string;
+  entregado_por: string;
+}
+
 export interface Solicitud {
   id: number;
   cantidad_kg: number;
   kg_entregados: number;
+  /** Lo que Alimentos confirmó que recibió (solo eso se puede procesar). */
+  kg_recibidos: number;
+  por_confirmar: EntregaPorConfirmar[];
   kg_pendientes: number;
   fecha_requerida: string;
   motivo: string;
@@ -124,9 +135,23 @@ export interface Entrega {
   fecha_entrega: string;
   observacion: string | null;
   entregado_por: string;
+  /** POR_CONFIRMAR hasta que Alimentos confirma que le llegó (RECIBIDA) o avisa que NO_LLEGO. */
+  estado_recepcion: EstadoRecepcion;
+  recibido_at: string | null;
+  recibido_por: string | null;
+  /** Comentario al confirmar, o el motivo si no llegó. */
+  observacion_recepcion: string | null;
   /** De qué recepciones (lote y planta) salió la fruta. */
   origen: { codigo_lote: string; codigo_planta: string | null; fecha_recepcion: string; kg: number }[];
 }
+
+export type EstadoRecepcion = "POR_CONFIRMAR" | "RECIBIDA" | "NO_LLEGO";
+
+export const ESTADOS_RECEPCION: Record<EstadoRecepcion, { etiqueta: string; clase: string }> = {
+  POR_CONFIRMAR: { etiqueta: "Por confirmar", clase: "bg-warning/15 text-foreground" },
+  RECIBIDA: { etiqueta: "Recibida", clase: "bg-success/10 text-success" },
+  NO_LLEGO: { etiqueta: "No llegó", clase: "bg-destructive/10 text-destructive" },
+};
 
 export interface Stock {
   kg_disponibles: number;
@@ -141,7 +166,7 @@ export interface OrigenProceso {
   motivo: string;
   solicitante: string;
   fecha_requerida: string;
-  kg_entregados: number;
+  kg_recibidos: number;
   kg_procesados: number;
   kg_por_procesar: number;
   primera_entrega: string | null;
@@ -472,6 +497,15 @@ export const postcosecha = {
       body: JSON.stringify(datos),
     }),
   cerrar: (id: number) => apiFetch<{ ok: boolean }>(`/postcosecha/solicitudes/${id}/cerrar`, { method: "PATCH" }),
+  /** Alimentos confirma que la entrega le llegó (comentario opcional). */
+  confirmarEntrega: (entregaId: number, observacion?: string) =>
+    apiFetch<{ ok: boolean }>(`/postcosecha/entregas/${entregaId}/recibida`, { method: "PATCH", body: JSON.stringify({ observacion }) }),
+  /** Alimentos avisa que la entrega no le llegó: la fruta vuelve a estar disponible. */
+  reportarEntrega: (entregaId: number, observacion: string) =>
+    apiFetch<{ ok: boolean; estado: EstadoSolicitud }>(`/postcosecha/entregas/${entregaId}/no-llego`, {
+      method: "PATCH",
+      body: JSON.stringify({ observacion }),
+    }),
 
   origenesProceso: () => apiFetch<OrigenProceso[]>("/postcosecha/procesamiento/origenes"),
   procesos: (filtros: { desde?: string; hasta?: string }) => apiFetch<Proceso[]>(`/postcosecha/procesos${consulta(filtros)}`),
