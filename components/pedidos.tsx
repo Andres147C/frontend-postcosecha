@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { Eye, Plus, ShoppingCart, X } from "lucide-react";
-import { POR_ATENDER, postcosecha } from "@/services/postcosecha";
+import { EntregaPorConfirmar, POR_ATENDER, postcosecha } from "@/services/postcosecha";
 import { hoy, sumarDias } from "@/lib/fechas";
 import {
   Avance,
+  ConfirmarEntrega,
   DetalleSolicitud,
+  EntregasPorConfirmar,
   EstadoSolicitudBadge,
   FechaRequerida,
   TarjetaStock,
@@ -33,6 +35,7 @@ const MOTIVOS = ["Práctica de pulpado", "Práctica de procesamiento de néctar"
 export function Pedidos() {
   const [creando, setCreando] = useState(false);
   const [detalle, setDetalle] = useState<number | null>(null);
+  const [confirmando, setConfirmando] = useState<{ entrega: EntregaPorConfirmar; llego: boolean } | null>(null);
   const { mostrar, nodo: avisos } = useAvisos();
   const stock = useCarga(() => postcosecha.stock(), []);
   const solicitudes = useCarga(() => postcosecha.solicitudes(false), []);
@@ -93,6 +96,7 @@ export function Pedidos() {
                     <EstadoSolicitudBadge estado={s.estado} />
                   </div>
                   <Avance solicitud={s} />
+                  <EntregasPorConfirmar entregas={s.por_confirmar} onElegir={(entrega, llego) => setConfirmando({ entrega, llego })} />
                   {s.motivo_rechazo && (
                     <p className="rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive">Rechazo: {s.motivo_rechazo}</p>
                   )}
@@ -124,6 +128,23 @@ export function Pedidos() {
             setCreando(false);
             mostrar("Solicitud enviada. Agropecuaria recibirá una notificación.");
             solicitudes.recargar();
+          }}
+        />
+      )}
+      {confirmando && (
+        <ConfirmarEntrega
+          entrega={confirmando.entrega}
+          llego={confirmando.llego}
+          onCerrar={() => setConfirmando(null)}
+          onHecho={() => {
+            mostrar(
+              confirmando.llego
+                ? "Recepción confirmada. Ya puedes registrar el procesamiento de esta fruta."
+                : "Aviso enviado. Agropecuaria podrá entregarte la fruta de nuevo.",
+            );
+            setConfirmando(null);
+            solicitudes.recargar();
+            stock.recargar();
           }}
         />
       )}

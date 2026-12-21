@@ -113,6 +113,13 @@ export function Despacho() {
                     {s.solicitante}
                     {s.carrera ? ` · ${s.carrera}` : ""} · #{s.id}
                   </p>
+                  {s.por_confirmar.length > 0 && (
+                    <p className="text-xs font-semibold">
+                      <span className="rounded-full bg-warning/15 px-2 py-0.5 text-foreground">
+                        Esperando que Alimentos confirme {kg(s.por_confirmar.reduce((t, e) => t + e.cantidad_kg, 0))}
+                      </span>
+                    </p>
+                  )}
                 </div>
                 <Avance solicitud={s} />
                 <div className="flex flex-wrap gap-2 lg:justify-end">

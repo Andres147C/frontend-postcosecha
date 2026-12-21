@@ -1,9 +1,19 @@
 "use client";
 
-import { CalendarClock, MapPin, PackageOpen, Truck, UserRound } from "lucide-react";
-import { ESTADOS, EstadoSolicitud, Solicitud, Stock, postcosecha } from "@/services/postcosecha";
+import { useState } from "react";
+import { CalendarClock, CircleCheck, CircleX, MapPin, PackageOpen, Truck, UserRound } from "lucide-react";
+import {
+  ESTADOS,
+  ESTADOS_RECEPCION,
+  EntregaPorConfirmar,
+  EstadoRecepcion,
+  EstadoSolicitud,
+  Solicitud,
+  Stock,
+  postcosecha,
+} from "@/services/postcosecha";
 import { diferenciaDias, fechaCorta, fechaRelativa, hoy } from "@/lib/fechas";
-import { Cargando, ErrorCarga, Modal, useCarga } from "./ui";
+import { Campo, Cargando, ErrorCarga, Modal, claseBoton, claseBotonSecundario, claseControl, mensajeError, useCarga } from "./ui";
 
 export const kg = (n: number | null | undefined) =>
   n === null || n === undefined ? "—" : `${n.toLocaleString("es-EC", { maximumFractionDigits: 2 })} kg`;
@@ -23,6 +33,7 @@ export function Avance({ solicitud }: { solicitud: Solicitud }) {
       </div>
       <p className="text-[11px] text-muted-foreground">
         {kg(solicitud.kg_entregados)} entregados de {kg(solicitud.cantidad_kg)}
+        {solicitud.kg_entregados > solicitud.kg_recibidos && ` · ${kg(solicitud.kg_recibidos)} con recepción confirmada`}
       </p>
     </div>
   );
@@ -116,6 +127,25 @@ export function DetalleSolicitud({ id, onCerrar }: { id: number; onCerrar: () =>
                       <p className="text-xs text-muted-foreground">Entregó: {e.entregado_por}</p>
                     </div>
                     {e.observacion && <p className="mt-1 text-xs text-muted-foreground">{e.observacion}</p>}
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      <EstadoRecepcionBadge estado={e.estado_recepcion} />
+                      {e.estado_recepcion === "POR_CONFIRMAR" ? (
+                        <span className="text-muted-foreground">Falta que Alimentos confirme si le llegó.</span>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          {e.recibido_por}
+                          {e.recibido_at && ` · ${fechaCorta(e.recibido_at.slice(0, 10), true)}`}
+                        </span>
+                      )}
+                    </div>
+                    {e.observacion_recepcion && (
+                      <p
+                        className={`mt-1 text-xs ${e.estado_recepcion === "NO_LLEGO" ? "font-semibold text-destructive" : "text-muted-foreground"}`}
+                      >
+                        {e.estado_recepcion === "NO_LLEGO" ? "Motivo: " : "Comentario: "}
+                        {e.observacion_recepcion}
+                      </p>
+                    )}
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {e.origen.map((o, i) => (
                         <span key={i} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-foreground">
@@ -133,6 +163,123 @@ export function DetalleSolicitud({ id, onCerrar }: { id: number; onCerrar: () =>
         </div>
       )}
     </Modal>
+  );
+}
+
+export function EstadoRecepcionBadge({ estado }: { estado: EstadoRecepcion }) {
+  const e = ESTADOS_RECEPCION[estado];
+  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${e.clase}`}>{e.etiqueta}</span>;
+}
+
+/**
+ * Alimentos (quien pidió) dice si le llegó una entrega: «Recibí la fruta»
+ * (comentario opcional) o «No llegó» (motivo obligatorio; la fruta vuelve
+ * a estar disponible para que Agropecuaria la entregue de nuevo).
+ */
+export function ConfirmarEntrega({
+  entrega,
+  llego,
+  onCerrar,
+  onHecho,
+}: {
+  entrega: EntregaPorConfirmar;
+  llego: boolean;
+  onCerrar: () => void;
+  onHecho: () => void;
+}) {
+  const [texto, setTexto] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState("");
+  const falta = !llego && texto.trim().length < 3;
+
+  const enviar = async () => {
+    if (falta) return;
+    setGuardando(true);
+    setError("");
+    try {
+      if (llego) await postcosecha.confirmarEntrega(entrega.id, texto.trim() || undefined);
+      else await postcosecha.reportarEntrega(entrega.id, texto.trim());
+      onHecho();
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <Modal
+      abierto
+      titulo={llego ? "Confirmar que recibiste la fruta" : "Avisar que la fruta no llegó"}
+      subtitulo={`${kg(entrega.cantidad_kg)} entregados el ${fechaCorta(entrega.fecha_entrega, true)} por ${entrega.entregado_por}`}
+      onCerrar={onCerrar}
+      pie={
+        <>
+          <button type="button" onClick={onCerrar} className={claseBotonSecundario}>
+            Volver
+          </button>
+          <button
+            type="button"
+            onClick={enviar}
+            disabled={falta || guardando}
+            className={llego ? claseBoton : `${claseBoton} bg-destructive hover:bg-destructive/90`}
+          >
+            {guardando ? "Guardando…" : llego ? "Sí, la recibí" : "Avisar que no llegó"}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {error && (
+          <p className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-sm font-semibold text-destructive">{error}</p>
+        )}
+        <p className="text-sm text-muted-foreground">
+          {llego
+            ? "Desde ahora podrás registrar el procesamiento de esta fruta. A quien la entregó le llegará un aviso."
+            : "La entrega se anula y la fruta vuelve a estar disponible para que Agropecuaria te la entregue de nuevo. A quien la entregó le llegará un aviso."}
+        </p>
+        <Campo etiqueta={llego ? "Comentario (opcional)" : "¿Qué pasó?"} error={!llego && texto && falta ? "Escribe al menos 3 caracteres" : null}>
+          <textarea
+            value={texto}
+            maxLength={300}
+            rows={3}
+            onChange={(e) => setTexto(e.target.value)}
+            className={`${claseControl} h-auto py-2`}
+            placeholder={llego ? "Ej.: llegaron 2 frutas golpeadas" : "Ej.: no nos llegó la fruta al laboratorio"}
+          />
+        </Campo>
+      </div>
+    </Modal>
+  );
+}
+
+/** Aviso en la tarjeta del pedido: entregas que esperan que Alimentos diga si le llegaron. */
+export function EntregasPorConfirmar({
+  entregas,
+  onElegir,
+}: {
+  entregas: EntregaPorConfirmar[];
+  onElegir: (entrega: EntregaPorConfirmar, llego: boolean) => void;
+}) {
+  if (entregas.length === 0) return null;
+  return (
+    <div className="space-y-2 rounded-xl border border-warning/40 bg-warning/10 p-3">
+      {entregas.map((e) => (
+        <div key={e.id} className="space-y-2">
+          <p className="text-xs text-foreground">
+            <b>Agropecuaria entregó {kg(e.cantidad_kg)}</b> el {fechaCorta(e.fecha_entrega, true)} ({e.entregado_por}). ¿Te llegó?
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => onElegir(e, true)} className={`${claseBoton} h-9 px-3 text-xs`}>
+              <CircleCheck size={14} /> Recibí la fruta
+            </button>
+            <button type="button" onClick={() => onElegir(e, false)} className={`${claseBotonSecundario} h-9 px-3 text-xs text-destructive`}>
+              <CircleX size={14} /> No llegó
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
